@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { getSupabaseClient } from "@/lib/supabase";
 
 const WHATSAPP_NUMBER = "919782083076";
 const DISPLAY_PHONE = "+91 97820 83076";
@@ -42,12 +43,70 @@ const serviceOptions = [
   "Premium Garment Care",
 ];
 
+type SubmitFeedback = {
+  whatsappUrl: string;
+  savedToDatabase: boolean;
+};
+
 export default function ContactSection() {
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [selectedBranchId, setSelectedBranchId] = useState(branches[0].id);
   const [service, setService] = useState(serviceOptions[0]);
   const [note, setNote] = useState("");
-  const [submittedUrl, setSubmittedUrl] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<SubmitFeedback | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+
+    const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
+    const trimmedNote = note.trim();
+    const chosenBranch =
+      branches.find((item) => item.id === selectedBranchId) ?? branches[0];
+
+    const messageLines = [
+      "Hello Fresh Fold, I am sharing a quick service enquiry.",
+      "",
+      `Name: ${trimmedName}`,
+      ...(trimmedPhone ? [`Phone: ${trimmedPhone}`] : []),
+      `Nearest branch: ${chosenBranch.city} — ${chosenBranch.name}`,
+      `Service: ${service}`,
+      ...(trimmedNote ? [`Note: ${trimmedNote}`] : []),
+    ];
+
+    const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+      messageLines.join("\n")
+    )}`;
+
+    let savedToDatabase = false;
+    const supabase = getSupabaseClient();
+
+    if (supabase) {
+      const { error } = await supabase.from("enquiries").insert({
+        customer_name: trimmedName,
+        phone: trimmedPhone || null,
+        branch_id: chosenBranch.id,
+        service_name: service,
+        note: trimmedNote || null,
+      });
+
+      if (error) {
+        console.error("Could not save enquiry:", error.message);
+      } else {
+        savedToDatabase = true;
+        setName("");
+        setPhone("");
+        setNote("");
+      }
+    }
+
+    setFeedback({ whatsappUrl, savedToDatabase });
+    setSubmitting(false);
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+  }
 
   return (
     <section
@@ -134,7 +193,7 @@ export default function ContactSection() {
           </div>
         </div>
 
-        {/* RIGHT: Editorial WhatsApp Service Enquiry Card */}
+        {/* RIGHT: Editorial Service Enquiry Card */}
         <div className="lg:col-span-7 lg:pl-6">
           <div className="rounded-3xl border border-[#DCE1D6] bg-white p-7 shadow-xl shadow-[#243D30]/[0.06] sm:p-10">
             <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#789477]">
@@ -144,51 +203,52 @@ export default function ContactSection() {
               Send your details in seconds.
             </h3>
             <p className="mt-2 text-sm leading-7 text-[#5D675F]">
-              Choose your nearest branch and service below to alert our team on
-              WhatsApp before you visit.
+              Choose your nearest branch and service below to alert our team
+              before you visit.
             </p>
 
-            <form
-              className="mt-8 space-y-5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const chosenBranch =
-                  branches.find((item) => item.id === selectedBranchId) ??
-                  branches[0];
+            <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="enquiry-name"
+                    className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#243D30]"
+                  >
+                    Your Name
+                  </label>
+                  <input
+                    id="enquiry-name"
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Enter your full name"
+                    className="mt-2 w-full rounded-xl border border-[#DCE1D6] bg-[#FAF9F6] px-4 py-3.5 text-sm text-[#243D30] placeholder:text-[#8E968D] transition focus:border-[#294B38] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#294B38]/15"
+                  />
+                </div>
 
-                const messageLines = [
-                  "Hello Fresh Fold, I am sharing a quick service enquiry.",
-                  "",
-                  `Name: ${name.trim()}`,
-                  `Nearest branch: ${chosenBranch.city} — ${chosenBranch.name}`,
-                  `Service: ${service}`,
-                  ...(note.trim() ? [`Note: ${note.trim()}`] : []),
-                ];
-
-                const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                  messageLines.join("\n")
-                )}`;
-
-                setSubmittedUrl(whatsappUrl);
-                window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-              }}
-            >
-              <div>
-                <label
-                  htmlFor="enquiry-name"
-                  className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#243D30]"
-                >
-                  Your Name
-                </label>
-                <input
-                  id="enquiry-name"
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Enter your full name"
-                  className="mt-2 w-full rounded-xl border border-[#DCE1D6] bg-[#FAF9F6] px-4 py-3.5 text-sm text-[#243D30] placeholder:text-[#8E968D] transition focus:border-[#294B38] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#294B38]/15"
-                />
+                <div>
+                  <label
+                    htmlFor="enquiry-phone"
+                    className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#243D30]"
+                  >
+                    Phone{" "}
+                    <span className="font-normal normal-case tracking-normal text-[#7A8379]">
+                      (optional)
+                    </span>
+                  </label>
+                  <input
+                    id="enquiry-phone"
+                    type="tel"
+                    autoComplete="tel"
+                    maxLength={20}
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    placeholder="So our branch can reply"
+                    className="mt-2 w-full rounded-xl border border-[#DCE1D6] bg-[#FAF9F6] px-4 py-3.5 text-sm text-[#243D30] placeholder:text-[#8E968D] transition focus:border-[#294B38] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#294B38]/15"
+                  />
+                </div>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
@@ -250,6 +310,7 @@ export default function ContactSection() {
                 <textarea
                   id="enquiry-note"
                   rows={3}
+                  maxLength={1000}
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                   placeholder="Garment details, special fabric notes, or when you plan to visit"
@@ -260,15 +321,22 @@ export default function ContactSection() {
               <div className="flex flex-wrap items-center gap-x-6 gap-y-4 pt-2">
                 <button
                   type="submit"
-                  className="group inline-flex cursor-pointer items-center gap-2.5 rounded-full bg-[#294B38] px-8 py-4 text-sm font-semibold tracking-wide text-[#FAF9F6] shadow-lg shadow-[#294B38]/15 transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#1E392A] hover:shadow-xl hover:shadow-[#294B38]/20"
+                  disabled={submitting}
+                  className="group inline-flex cursor-pointer items-center gap-2.5 rounded-full bg-[#294B38] px-8 py-4 text-sm font-semibold tracking-wide text-[#FAF9F6] shadow-lg shadow-[#294B38]/15 transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#1E392A] hover:shadow-xl hover:shadow-[#294B38]/20 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span>Send enquiry on WhatsApp</span>
-                  <span
-                    aria-hidden="true"
-                    className="transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-                  >
-                    ↗
+                  <span>
+                    {submitting
+                      ? "Sending enquiry..."
+                      : "Send enquiry on WhatsApp"}
                   </span>
+                  {!submitting && (
+                    <span
+                      aria-hidden="true"
+                      className="transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                    >
+                      ↗
+                    </span>
+                  )}
                 </button>
 
                 <a
@@ -286,26 +354,35 @@ export default function ContactSection() {
               </div>
 
               <p className="text-xs leading-6 text-[#7A8379]">
-                Opens WhatsApp directly with your message pre-filled for{" "}
-                {DISPLAY_PHONE}. No account required.
+                Shares your enquiry with our team and opens WhatsApp pre-filled
+                for {DISPLAY_PHONE}. No account required.
               </p>
 
-              {submittedUrl && (
+              {feedback && (
                 <div
                   aria-live="polite"
-                  className="rounded-xl border border-[#D4DEC9] bg-[#F2F5EE] px-4 py-3 text-xs leading-6 text-[#243D30]"
+                  className="rounded-xl border border-[#D4DEC9] bg-[#F2F5EE] px-4 py-3.5 text-xs leading-6 text-[#243D30]"
                 >
-                  Your WhatsApp message is ready. If a new tab didn&apos;t open
-                  automatically,{" "}
-                  <a
-                    href={submittedUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold underline underline-offset-2 hover:text-[#1E392A]"
-                  >
-                    click here to open WhatsApp
-                  </a>{" "}
-                  or call {DISPLAY_PHONE}.
+                  <p className="font-semibold">
+                    {feedback.savedToDatabase
+                      ? "Enquiry received by Fresh Fold!"
+                      : "Your WhatsApp message is ready."}
+                  </p>
+                  <p className="mt-1 text-[#5D675F]">
+                    {feedback.savedToDatabase
+                      ? "We saved your alert for the branch team. "
+                      : "Please send it directly on WhatsApp below so the branch gets your alert. "}
+                    If WhatsApp didn&apos;t open automatically,{" "}
+                    <a
+                      href={feedback.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#243D30] underline underline-offset-2 hover:text-[#1E392A]"
+                    >
+                      open WhatsApp here
+                    </a>{" "}
+                    or call {DISPLAY_PHONE}.
+                  </p>
                 </div>
               )}
             </form>
